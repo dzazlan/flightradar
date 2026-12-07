@@ -243,7 +243,7 @@ function frame(ts){
   if (ts - lastDraw < 33) return; lastDraw = ts;
   const sz = map.getSize(), z = map.getZoom();
   ctx.clearRect(0, 0, sz.x, sz.y); shown = [];
-  const icon = z <= 4 ? 12 : z <= 6 ? 16 : z <= 8 ? 20 : 24, labels = z >= 7;
+  const icon = z <= 4 ? 15 : z <= 6 ? 21 : z <= 8 ? 24 : 26, labels = z >= 6;
   const sel = selected && planes.has(selected.id) ? selected : null;
   if (sel) {
     const pts = sel.trail.concat([where(sel)]).map(ll => map.latLngToContainerPoint(ll));
