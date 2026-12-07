@@ -56,6 +56,7 @@ h1,.big{font-family:Fredoka,sans-serif}
     <input id="q" placeholder="Find any flight, e.g. UAE652" autocomplete="off" aria-label="Find a flight by callsign">
   </label>
   <div id="results"></div>
+  <button id="nearest" class="pill" style="display:none;height:44px;justify-content:center;background:#E4572E;border-color:#E4572E;color:#fff">Show nearest live traffic (South India)</button>
   <div class="row">
     <button class="pill" data-go="mv">Maldives</button>
     <button class="pill" data-go="region">South India</button>
@@ -147,7 +148,10 @@ const AIRLINES = {UAE:'Emirates',QTR:'Qatar Airways',ETD:'Etihad',SIA:'Singapore
 const AIRPORTS = [['MLE','Velana',4.1918,73.5291],['HAQ','Hanimaadhoo',6.7442,73.1705],['GAN','Gan',-0.6934,73.1556],['KDO','Kadhdhoo',1.8592,73.5219],['VAM','Maamigili',3.4856,72.8357],['GKK','Kooddoo',0.7324,73.4336],['DRV','Dharavandhoo',5.1561,73.1302],['IFU','Ifuru',5.7083,73.025],['KDM','Kaadedhdhoo',0.4881,72.9969]];
 
 // ---------- map ----------
-const map = L.map('map', { zoomControl:false, zoomAnimation:false, markerZoomAnimation:false, worldCopyJump:true, minZoom:3 }).setView([4.2, 73.4], 7);
+const map = L.map('map', { zoomControl:false, zoomAnimation:false, markerZoomAnimation:false, worldCopyJump:true, minZoom:3 });
+const saved = (() => { try { return JSON.parse(localStorage.getItem('msky-view')) } catch(e) { return null } })();
+if (saved && saved.c && saved.z) map.setView(saved.c, saved.z); else map.setView([7.4, 75.6], 6);
+map.on('moveend', () => store.set('msky-view', JSON.stringify({ c:[+map.getCenter().lat.toFixed(3), +map.getCenter().lng.toFixed(3)], z:map.getZoom() })));
 L.control.zoom({ position:'bottomright' }).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom:19,
@@ -318,7 +322,7 @@ $('results').addEventListener('click', async e => {
   if (!p) return;
   $('q').value = ''; $('results').innerHTML = ''; following = true; map.setView(where(p), Math.max(map.getZoom(), 8)); pick(p); following = true; showInfo();
 });
-const VIEWS = { mv:[[4.2,73.4],7], region:[[10.5,77],6], world:[[25.25,55.36],7] };
+const VIEWS = { mv:[[4.2,73.4],7], near:[[10.5,77],7], region:[[10.5,77],6], world:[[25.25,55.36],7] };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const v = VIEWS[b.dataset.go]; following = false; map.setView(v[0], v[1]); });
 
 // ---------- status & setup ----------
@@ -332,8 +336,10 @@ function setStatus(){
   const ago = Math.round((Date.now() - lastOk)/1000);
   dot.className = 'dot live';
   st.textContent = lastCount ? lastCount + ' planes within ' + Math.round(lastRadius*1.852) + ' km · ' + (ago < 5 ? 'just now' : ago + ' s ago') + quota
-    : 'No planes seen here right now. Receivers are few near the Maldives; try India' + quota;
+    : 'No planes seen here right now. Free receivers are few near the Maldives' + quota;
+  $('nearest').style.display = lastCount ? 'none' : 'flex';
 }
+$('nearest').onclick = () => { following = false; map.setView(VIEWS.near[0], VIEWS.near[1]); };
 setInterval(setStatus, 1000);
 $('gear').onclick = () => { $('proxy').value = PROXY; $('setup').classList.add('show'); $('proxy').focus(); };
 $('setup').addEventListener('click', e => { if (e.target.id === 'setup' && PROXY) $('setup').classList.remove('show'); });
