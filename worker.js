@@ -1,88 +1,73 @@
-// Maldives Sky — free Cloudflare Worker proxy
-// Adds the CORS headers the flight APIs don't send, keeps your OpenSky
-// secret off the web page, and caches answers so many viewers share one call.
+// Maldives Sky — free Cloudflare Worker proxy for adsb.lol
+// Adds the CORS headers the flight API doesn't send and caches answers
+// so many viewers (and quick map moves) share one upstream call.
 //
 // Routes:
-//   /states?lamin=&lomin=&lamax=&lomax=   -> OpenSky live positions (whole world if no box)
-//   /hex/<icao24>                         -> adsb.lol details (aircraft type, registration)
+//   /point/<lat>/<lon>/<radius_nm>   -> live aircraft in a circle (radius up to 250 nm)
+//   /hex/<icao24>                    -> one aircraft (type, registration)
+//   /route?cs=<callsign>&lat=&lon=   -> likely route (origin / destination airports)
 //
-// Optional settings (Worker > Settings > Variables and Secrets):
-//   OPENSKY_CLIENT_ID, OPENSKY_CLIENT_SECRET  -> free OpenSky account API client (4,000 credits/day)
-//   ALLOWED_ORIGIN                            -> e.g. https://dzazlan.github.io (default: any site)
+// Optional setting (Worker > Settings > Variables): ALLOWED_ORIGIN, e.g. https://dzazlan.github.io
+// (OpenSky blocks Cloudflare's servers, so this proxy uses adsb.lol only.)
 
-const TOKEN_URL = 'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
-let token = null, tokenExp = 0;
+const API = 'https://api.adsb.lol';
 
-async function getToken(env) {
-  if (!env.OPENSKY_CLIENT_ID || !env.OPENSKY_CLIENT_SECRET) return null;
-  if (token && Date.now() < tokenExp - 60000) return token;
-  const r = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'client_credentials',
-      client_id: env.OPENSKY_CLIENT_ID,
-      client_secret: env.OPENSKY_CLIENT_SECRET
-    })
-  });
-  if (!r.ok) return null;
-  const j = await r.json();
-  token = j.access_token;
-  tokenExp = Date.now() + (j.expires_in || 1800) * 1000;
-  return token;
-}
-
-function cors(env, extra = {}) {
+function cors(env) {
   return {
     'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Expose-Headers': 'X-Rate-Limit-Remaining, X-Source',
-    ...extra
+    'Access-Control-Expose-Headers': 'X-Ratelimit-Remaining, X-Ratelimit-Limit'
   };
 }
 
-async function cached(request, ctx, seconds, makeUpstream) {
+async function cached(key, ctx, seconds, makeUpstream) {
   const cache = caches.default;
-  const key = new Request(request.url, { method: 'GET' });
-  const hit = await cache.match(key);
+  const req = new Request(key, { method: 'GET' });
+  const hit = await cache.match(req);
   if (hit) return hit;
   const up = await makeUpstream();
-  const body = await up.arrayBuffer();
-  const res = new Response(body, {
+  const res = new Response(await up.arrayBuffer(), {
     status: up.status,
     headers: {
       'Content-Type': 'application/json',
       'Cache-Control': 'public, max-age=' + seconds,
-      'X-Rate-Limit-Remaining': up.headers.get('x-rate-limit-remaining') || ''
+      'X-Ratelimit-Remaining': up.headers.get('x-ratelimit-remaining') || '',
+      'X-Ratelimit-Limit': up.headers.get('x-ratelimit-limit') || ''
     }
   });
-  if (up.ok) ctx.waitUntil(cache.put(key, res.clone()));
+  if (up.ok) ctx.waitUntil(cache.put(req, res.clone()));
   return res;
 }
+
+const num = (v, lo, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
 
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
+    const parts = url.pathname.split('/').filter(Boolean);
     let res;
 
-    if (url.pathname === '/states') {
-      // round the box so nearby views share one cached answer
-      const q = new URLSearchParams();
-      for (const k of ['lamin', 'lomin', 'lamax', 'lomax']) {
-        const v = url.searchParams.get(k);
-        if (v !== null && v !== '') q.set(k, (Math.round(parseFloat(v) * 2) / 2).toFixed(1));
-      }
-      const upstream = 'https://opensky-network.org/api/states/all' + (q.toString() ? '?' + q : '');
-      res = await cached(new Request(url.origin + '/states?' + q), ctx, 10, async () => {
-        const t = await getToken(env);
-        return fetch(upstream, { headers: t ? { Authorization: 'Bearer ' + t } : {} });
-      });
-    } else if (url.pathname.startsWith('/hex/')) {
-      const hex = url.pathname.slice(5).replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
-      res = await cached(request, ctx, 30, () => fetch('https://api.adsb.lol/v2/hex/' + hex));
+    if (parts[0] === 'point' && parts.length === 4) {
+      // snap to a 0.5° grid so nearby views share a cached answer
+      const lat = num(parts[1], -90, 90), lon = num(parts[2], -180, 180), r = num(parts[3], 1, 250);
+      if (lat === null || lon === null || r === null) return new Response('bad point', { status: 400, headers: cors(env) });
+      const p = [Math.round(lat * 2) / 2, Math.round(lon * 2) / 2, Math.ceil(r / 25) * 25];
+      res = await cached(url.origin + '/point/' + p.join('/'), ctx, 8, () => fetch(API + '/v2/point/' + p.join('/')));
+    } else if (parts[0] === 'hex' && parts[1]) {
+      const hex = parts[1].replace(/[^0-9a-fA-F~]/g, '').slice(0, 7);
+      res = await cached(url.origin + '/hex/' + hex, ctx, 30, () => fetch(API + '/v2/hex/' + hex));
+    } else if (parts[0] === 'route') {
+      const cs = (url.searchParams.get('cs') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
+      const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
+      if (!cs || lat === null || lon === null) return new Response('bad route', { status: 400, headers: cors(env) });
+      res = await cached(url.origin + '/route/' + cs, ctx, 1800, () => fetch(API + '/api/0/routeset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planes: [{ callsign: cs, lat, lng: lon }] })
+      }));
     } else {
-      return new Response('Maldives Sky proxy is running. Use /states or /hex/<icao>.', { headers: cors(env) });
+      return new Response('Maldives Sky proxy is running. Use /point/<lat>/<lon>/<nm>, /hex/<icao> or /route?cs=.', { headers: cors(env) });
     }
 
     const out = new Response(res.body, res);
