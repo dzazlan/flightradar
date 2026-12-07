@@ -66,6 +66,11 @@ export default {
       const cs = (url.searchParams.get('cs') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
       const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
       if (!cs || lat === null || lon === null) return new Response('bad route', { status: 400, headers: cors(env) });
+      if (url.searchParams.get('debug')) {
+        const u = await fetch(API + '/api/0/routeset', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'MaldivesSky/1.0' }, body: JSON.stringify({ planes: [{ callsign: cs, lat, lng: lon }] }) });
+        const h = {}; u.headers.forEach((v, k) => h[k] = v);
+        return new Response(JSON.stringify({ status: u.status, h, body: (await u.text()).slice(0, 300) }), { headers: cors(env) });
+      }
       res = await cached(url.origin + '/route2/' + cs, ctx, 1800, () => fetch(API + '/api/0/routeset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'MaldivesSky/1.0 (+https://dzazlan.github.io/flightradar/)' },
