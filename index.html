@@ -104,6 +104,7 @@ h1,.big{font-family:Fredoka,sans-serif}
 #legend i{width:12px;height:12px;border-radius:50%}
 .ap{font-family:Fredoka,sans-serif;font-weight:600;font-size:12px;background:var(--ink);color:#fff;padding:2px 8px;border-radius:8px;white-space:nowrap;box-shadow:0 2px 6px rgba(31,53,80,.3);border:2px solid #fff}
 .leaflet-control-attribution{font-size:10px}
+.leaflet-tile-pane{filter:saturate(.75) brightness(1.05) contrast(.95)}
 @media (max-width:600px){#legend{display:none}}
 </style>
 <div id="legend" class="card">
@@ -148,9 +149,9 @@ const AIRPORTS = [['MLE','Velana',4.1918,73.5291],['HAQ','Hanimaadhoo',6.7442,73
 // ---------- map ----------
 const map = L.map('map', { zoomControl:false, zoomAnimation:false, markerZoomAnimation:false, worldCopyJump:true, minZoom:3 }).setView([4.2, 73.4], 7);
 L.control.zoom({ position:'bottomright' }).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-  subdomains:'abcd', maxZoom:19,
-  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · Flights: <a href="https://adsb.lol">adsb.lol</a> (ODbL)'
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom:19,
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Flights: <a href="https://adsb.lol">adsb.lol</a> (ODbL)'
 }).addTo(map);
 for (const [code,name,lat,lon] of AIRPORTS) {
   L.marker([lat,lon], { icon:L.divIcon({ className:'', html:'<span class="ap" title="'+name+'">'+code+'</span>', iconSize:[40,20], iconAnchor:[20,10] }), keyboard:false, interactive:false }).addTo(map);
