@@ -37,7 +37,7 @@ async function cached(key, ctx, seconds, makeUpstream) {
       'X-Source': 'adsb.lol'
     }
   });
-  if (up.ok) ctx.waitUntil(cache.put(req, res.clone()));
+  if (up.ok && up.status === 200) ctx.waitUntil(cache.put(req, res.clone()));
   return res;
 }
 
@@ -66,9 +66,9 @@ export default {
       const cs = (url.searchParams.get('cs') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
       const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
       if (!cs || lat === null || lon === null) return new Response('bad route', { status: 400, headers: cors(env) });
-      res = await cached(url.origin + '/route/' + cs, ctx, 1800, () => fetch(API + '/api/0/routeset', {
+      res = await cached(url.origin + '/route2/' + cs, ctx, 1800, () => fetch(API + '/api/0/routeset', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'MaldivesSky/1.0 (+https://dzazlan.github.io/flightradar/)' },
         body: JSON.stringify({ planes: [{ callsign: cs, lat, lng: lon }] })
       }));
     } else {
