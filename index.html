@@ -53,13 +53,13 @@ h1,.big{font-family:Fredoka,sans-serif}
   </div>
   <label class="search">
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5A6B7B" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-    <input id="q" placeholder="Find a flight, e.g. EK652" autocomplete="off" aria-label="Find a flight by callsign">
+    <input id="q" placeholder="Find any flight, e.g. UAE652" autocomplete="off" aria-label="Find a flight by callsign">
   </label>
   <div id="results"></div>
   <div class="row">
     <button class="pill" data-go="mv">Maldives</button>
-    <button class="pill" data-go="region">Indian Ocean</button>
-    <button class="pill" data-go="world">World</button>
+    <button class="pill" data-go="region">South India</button>
+    <button class="pill" data-go="world">Dubai</button>
   </div>
 </section>
 
@@ -136,26 +136,25 @@ h1,.big{font-family:Fredoka,sans-serif}
 <script>
 {
 // ---------- settings ----------
-// You can also hard-code your worker address here instead of using the dialog:
 const DEFAULT_PROXY = 'https://flightradar.dzazlearn.workers.dev';
 const store = { get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } }, set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} } };
 let PROXY = (store.get('msky-proxy') || DEFAULT_PROXY).replace(/\/+$/,'');
+const REFRESH = 20000, IDLE = 5*60000;   // adsb.lol allows ~500 requests a day, so refresh gently and pause when idle
 
 const PLANE = new Path2D('M12 2c.8 0 1.5.7 1.5 1.5V9l7 4.2v2l-7-2.2v4.6l2 1.5V21l-3.5-1-3.5 1v-1.9l2-1.5V13l-7 2.2v-2L10.5 9V3.5C10.5 2.7 11.2 2 12 2z');
-const AIRLINES = {UAE:'Emirates',QTR:'Qatar Airways',ETD:'Etihad',SIA:'Singapore Airlines',ALK:'SriLankan',DQA:'Maldivian',IGO:'IndiGo',AIC:'Air India',AXB:'Air India Express',VTI:'Vistara',THY:'Turkish Airlines',BAW:'British Airways',DLH:'Lufthansa',AFR:'Air France',KLM:'KLM',CPA:'Cathay Pacific',AAL:'American',UAL:'United',DAL:'Delta',RYR:'Ryanair',EZY:'easyJet',SVA:'Saudia',FDB:'flydubai',CES:'China Eastern',CSN:'China Southern',CCA:'Air China',ANA:'ANA',JAL:'Japan Airlines',QFA:'Qantas',AXM:'AirAsia',MAS:'Malaysia Airlines',THA:'Thai Airways',ABY:'Air Arabia',GFA:'Gulf Air',OMA:'Oman Air',KAC:'Kuwait Airways',SWR:'Swiss',AUA:'Austrian',VIR:'Virgin Atlantic',EDW:'Edelweiss',CFG:'Condor',ETH:'Ethiopian',KQA:'Kenya Airways',MSR:'EgyptAir',PIA:'PIA',BBC:'Biman',SEJ:'SpiceJet',AZU:'Azul',TAM:'LATAM',ACA:'Air Canada',WJA:'WestJet',SWA:'Southwest',JBU:'JetBlue',KAL:'Korean Air',AAR:'Asiana',EVA:'EVA Air',CAL:'China Airlines',GIA:'Garuda',PAL:'Philippine Airlines',VJC:'VietJet',HVN:'Vietnam Airlines',ITY:'ITA Airways',IBE:'Iberia',TAP:'TAP Air Portugal',FIN:'Finnair',SAS:'SAS',LOT:'LOT',WZZ:'Wizz Air',FDX:'FedEx',UPS:'UPS'};
+const AIRLINES = {UAE:'Emirates',QTR:'Qatar Airways',ETD:'Etihad',SIA:'Singapore Airlines',ALK:'SriLankan',DQA:'Maldivian',IGO:'IndiGo',AIC:'Air India',AXB:'Air India Express',THY:'Turkish Airlines',BAW:'British Airways',DLH:'Lufthansa',AFR:'Air France',KLM:'KLM',CPA:'Cathay Pacific',AAL:'American',UAL:'United',DAL:'Delta',RYR:'Ryanair',EZY:'easyJet',SVA:'Saudia',FDB:'flydubai',CES:'China Eastern',CSN:'China Southern',CCA:'Air China',ANA:'ANA',JAL:'Japan Airlines',QFA:'Qantas',AXM:'AirAsia',MAS:'Malaysia Airlines',THA:'Thai Airways',ABY:'Air Arabia',GFA:'Gulf Air',OMA:'Oman Air',KAC:'Kuwait Airways',SWR:'Swiss',AUA:'Austrian',VIR:'Virgin Atlantic',EDW:'Edelweiss',CFG:'Condor',ETH:'Ethiopian',KQA:'Kenya Airways',MSR:'EgyptAir',PIA:'PIA',BBC:'Biman',SEJ:'SpiceJet',ACA:'Air Canada',WJA:'WestJet',SWA:'Southwest',JBU:'JetBlue',KAL:'Korean Air',AAR:'Asiana',EVA:'EVA Air',CAL:'China Airlines',GIA:'Garuda',PAL:'Philippine Airlines',VJC:'VietJet',HVN:'Vietnam Airlines',ITY:'ITA Airways',IBE:'Iberia',TAP:'TAP Air Portugal',FIN:'Finnair',SAS:'SAS',LOT:'LOT',WZZ:'Wizz Air',FDX:'FedEx',UPS:'UPS'};
 const AIRPORTS = [['MLE','Velana',4.1918,73.5291],['HAQ','Hanimaadhoo',6.7442,73.1705],['GAN','Gan',-0.6934,73.1556],['KDO','Kadhdhoo',1.8592,73.5219],['VAM','Maamigili',3.4856,72.8357],['GKK','Kooddoo',0.7324,73.4336],['DRV','Dharavandhoo',5.1561,73.1302],['IFU','Ifuru',5.7083,73.025],['KDM','Kaadedhdhoo',0.4881,72.9969]];
 
 // ---------- map ----------
-const map = L.map('map', { zoomControl:false, zoomAnimation:false, markerZoomAnimation:false, worldCopyJump:true, minZoom:2, attributionControl:true }).setView([4.2, 73.4], 6);
+const map = L.map('map', { zoomControl:false, zoomAnimation:false, markerZoomAnimation:false, worldCopyJump:true, minZoom:3 }).setView([4.2, 73.4], 7);
 L.control.zoom({ position:'bottomright' }).addTo(map);
 L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
   subdomains:'abcd', maxZoom:19,
-  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · Flights: <a href="https://opensky-network.org">OpenSky</a>, <a href="https://adsb.lol">adsb.lol</a>'
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · Flights: <a href="https://adsb.lol">adsb.lol</a> (ODbL)'
 }).addTo(map);
 for (const [code,name,lat,lon] of AIRPORTS) {
   L.marker([lat,lon], { icon:L.divIcon({ className:'', html:'<span class="ap" title="'+name+'">'+code+'</span>', iconSize:[40,20], iconAnchor:[20,10] }), keyboard:false, interactive:false }).addTo(map);
 }
-
 const canvas = document.createElement('canvas');
 canvas.id = 'planes';
 map.getContainer().appendChild(canvas);
@@ -164,58 +163,59 @@ function sizeCanvas(){ const s = map.getSize(), r = window.devicePixelRatio || 1
 sizeCanvas(); map.on('resize', sizeCanvas);
 
 // ---------- data ----------
-const planes = new Map();       // icao -> plane
-let selected = null, following = false, lastOk = 0, lastErr = '', inflight = false;
+const planes = new Map();
+let selected = null, following = false, lastOk = 0, lastErr = '', inflight = false, left = '', lastRadius = 0, active = Date.now(), lastCount = 0;
 
-function colorFor(p){ if (p.ground) return '#9AA5B1'; const ft = p.alt*3.281; return ft < 10000 ? '#14A38B' : ft < 30000 ? '#2E86AB' : '#E4572E'; }
+function colorFor(p){ if (p.ground) return '#9AA5B1'; return p.ft < 10000 ? '#14A38B' : p.ft < 30000 ? '#2E86AB' : '#E4572E'; }
 function airline(cs){ const k = (cs||'').slice(0,3); return /^[A-Z]{3}\d/.test(cs||'') ? (AIRLINES[k] || '') : ''; }
-
-function box(){
-  const b = map.getBounds(), w = b.getEast() - b.getWest();
-  if (w >= 300 || map.getZoom() <= 3) return '';
-  const pad = 0.15, la = (b.getNorth()-b.getSouth())*pad, lo = w*pad;
-  const c = v => Math.max(-180, Math.min(180, v));
-  return '?lamin='+Math.max(-90,b.getSouth()-la).toFixed(1)+'&lomin='+c(b.getWest()-lo).toFixed(1)+'&lamax='+Math.min(90,b.getNorth()+la).toFixed(1)+'&lomax='+c(b.getEast()+lo).toFixed(1);
+function absorb(a, now){
+  if (a.lat == null || a.lon == null) return null;
+  let p = planes.get(a.hex);
+  if (!p) { p = { id:a.hex, trail:[] }; planes.set(a.hex, p); }
+  p.cs = (a.flight||'').trim(); p.reg = a.r || ''; p.type = a.desc || a.t || ''; p.sq = a.squawk || '';
+  p.ground = a.alt_baro === 'ground'; p.ft = p.ground ? 0 : (+a.alt_baro || +a.alt_geom || 0);
+  p.kt = a.gs || 0; p.trk = a.track ?? a.true_heading ?? a.mag_heading ?? p.trk ?? 0; p.vr = a.baro_rate ?? a.geom_rate ?? 0;
+  p.lat = a.lat; p.lon = a.lon; p.t = now - (a.seen_pos || 0); p.seen = now;
+  const last = p.trail[p.trail.length-1];
+  if (!last || last[0] !== p.lat || last[1] !== p.lon) { p.trail.push([p.lat, p.lon]); if (p.trail.length > 90) p.trail.shift(); }
+  return p;
 }
-function every(){ return map.getZoom() >= 6 ? 15000 : 60000; } // world view refreshes slower to save free credits
-
-async function poll(){
+async function get(path){
+  const r = await fetch(PROXY + path);
+  const rem = r.headers.get('x-ratelimit-remaining'); if (rem) left = rem;
+  if (r.status === 429) throw new Error('Free daily limit used up. It resets within 24 hours.');
+  if (!r.ok) throw new Error('Proxy answered ' + r.status);
+  return r.json();
+}
+async function poll(force){
   if (!PROXY || inflight || document.hidden) return;
+  if (!force && Date.now() - active > IDLE) { setStatus(); return; }
   inflight = true;
   try {
-    const r = await fetch(PROXY + '/states' + box());
-    if (r.status === 429) throw new Error('Free daily limit reached. Try again later.');
-    if (!r.ok) throw new Error('Proxy answered ' + r.status);
-    const j = await r.json(), seen = new Set(), now = Date.now()/1000;
-    for (const s of (j.states || [])) {
-      if (s[5] == null || s[6] == null) continue;
-      const id = s[0]; seen.add(id);
-      let p = planes.get(id);
-      if (!p) { p = { id, trail:[] }; planes.set(id, p); }
-      p.cs = (s[1]||'').trim(); p.country = s[2]; p.t = s[3] || j.time; p.lon = s[5]; p.lat = s[6];
-      p.alt = s[7] ?? s[13] ?? 0; p.ground = !!s[8]; p.v = s[9] || 0; p.trk = s[10] || 0; p.vr = s[11] || 0; p.sq = s[14] || '';
-      const last = p.trail[p.trail.length-1];
-      if (!last || last[0] !== p.lat || last[1] !== p.lon) { p.trail.push([p.lat, p.lon]); if (p.trail.length > 80) p.trail.shift(); }
-      p.seen = now;
-    }
-    for (const [id,p] of planes) if (now - p.seen > 180 && id !== (selected && selected.id)) planes.delete(id);
+    const c = map.getCenter().wrap(), b = map.getBounds();
+    const nm = Math.min(250, Math.max(10, map.distance(map.getCenter(), b.getNorthEast()) / 1852));
+    lastRadius = nm;
+    const j = await get('/point/' + c.lat.toFixed(2) + '/' + c.lng.toFixed(2) + '/' + Math.ceil(nm));
+    const now = Date.now()/1000; lastCount = 0;
+    for (const a of (j.ac || [])) if (absorb(a, now)) lastCount++;
+    for (const [id,p] of planes) if (now - p.seen > 90 && p !== selected) planes.delete(id);
     lastOk = Date.now(); lastErr = '';
     if (selected) showInfo();
   } catch(e) { lastErr = e.message || 'Could not reach the proxy'; }
-  inflight = false;
-  setStatus();
+  inflight = false; setStatus();
 }
 let timer = null;
-function schedule(){ clearTimeout(timer); timer = setTimeout(async () => { await poll(); schedule(); }, every()); }
-map.on('moveend', () => { if (following) return; clearTimeout(window._mv); window._mv = setTimeout(() => { poll(); schedule(); }, 700); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); schedule(); } });
+function schedule(){ clearTimeout(timer); timer = setTimeout(async () => { await poll(); schedule(); }, REFRESH); }
+function wake(){ const was = Date.now() - active > IDLE; active = Date.now(); if (was) { poll(true); schedule(); } }
+['pointerdown','keydown','wheel'].forEach(ev => window.addEventListener(ev, wake, { passive:true }));
+map.on('moveend', () => { if (following) return; clearTimeout(window._mv); window._mv = setTimeout(() => { poll(); schedule(); }, 900); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { active = Date.now(); poll(); schedule(); } });
 
-// dead reckoning: glide each plane along its heading between updates
+// glide each plane along its heading between updates
 function where(p){
-  if (p.ground || !p.v) return [p.lat, p.lon];
-  const dt = Math.min(Date.now()/1000 - p.t, 120), d = p.v*dt, a = p.trk*Math.PI/180;
-  const lat = p.lat + d*Math.cos(a)/111320, lon = p.lon + d*Math.sin(a)/(111320*Math.cos(p.lat*Math.PI/180));
-  return [lat, lon];
+  if (p.ground || !p.kt) return [p.lat, p.lon];
+  const dt = Math.min(Date.now()/1000 - p.t, 90), d = p.kt*0.5144*dt, a = p.trk*Math.PI/180;
+  return [p.lat + d*Math.cos(a)/111320, p.lon + d*Math.sin(a)/(111320*Math.cos(p.lat*Math.PI/180))];
 }
 
 // ---------- drawing ----------
@@ -223,7 +223,7 @@ function drawPlane(x, y, rot, size, color, sel){
   ctx.save(); ctx.translate(x, y);
   if (sel) { ctx.beginPath(); ctx.arc(0,0,size*0.95,0,7); ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(31,53,80,.3)'; ctx.shadowBlur = 12; ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = 4; ctx.strokeStyle = color; ctx.stroke(); }
   ctx.rotate(rot*Math.PI/180); const s = size/24; ctx.scale(s, s); ctx.translate(-12,-12);
-  ctx.lineJoin = 'round'; ctx.lineWidth = 3.2/s*0.9; ctx.strokeStyle = '#fff'; ctx.stroke(PLANE);
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3/s; ctx.strokeStyle = '#fff'; ctx.stroke(PLANE);
   ctx.fillStyle = color; ctx.fill(PLANE);
   ctx.restore();
 }
@@ -238,33 +238,33 @@ function frame(ts){
   if (ts - lastDraw < 33) return; lastDraw = ts;
   const sz = map.getSize(), z = map.getZoom();
   ctx.clearRect(0, 0, sz.x, sz.y); shown = [];
-  const icon = z <= 3 ? 9 : z <= 5 ? 13 : z <= 7 ? 18 : 22, labels = z >= 8;
-  if (selected && planes.has(selected.id)) {
-    const p = selected, pts = p.trail.concat([where(p)]).map(ll => map.latLngToContainerPoint(ll));
-    ctx.save(); ctx.setLineDash([2, 7]); ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = colorFor(p); ctx.globalAlpha = .7;
+  const icon = z <= 4 ? 12 : z <= 6 ? 16 : z <= 8 ? 20 : 24, labels = z >= 7;
+  const sel = selected && planes.has(selected.id) ? selected : null;
+  if (sel) {
+    const pts = sel.trail.concat([where(sel)]).map(ll => map.latLngToContainerPoint(ll));
+    ctx.save(); ctx.setLineDash([2, 7]); ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = colorFor(sel); ctx.globalAlpha = .7;
     ctx.beginPath(); pts.forEach((q,i) => i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y)); ctx.stroke(); ctx.restore();
   }
   let n = 0;
   for (const p of planes.values()) {
-    if (p === selected) continue;
-    const ll = where(p), q = map.latLngToContainerPoint(ll);
+    if (p === sel) continue;
+    const q = map.latLngToContainerPoint(where(p));
     if (q.x < -30 || q.y < -30 || q.x > sz.x + 30 || q.y > sz.y + 30) continue;
     drawPlane(q.x, q.y, p.trk, icon, colorFor(p), false);
     shown.push([q.x, q.y, p]);
     if (labels && p.cs && n++ < 150) tag(q.x, q.y + icon/2 + 3, p.cs, 'rgba(255,255,255,.92)', '#1F3550');
   }
-  if (selected && planes.has(selected.id)) {
-    const p = selected, ll = where(p), q = map.latLngToContainerPoint(ll);
-    drawPlane(q.x, q.y, p.trk, Math.max(icon, 22) + 6, colorFor(p), true);
-    shown.push([q.x, q.y, p]);
-    tag(q.x, q.y + 26, p.cs || p.id.toUpperCase(), colorFor(p), '#fff');
+  if (sel) {
+    const ll = where(sel), q = map.latLngToContainerPoint(ll);
+    drawPlane(q.x, q.y, sel.trk, Math.max(icon, 22) + 6, colorFor(sel), true);
+    shown.push([q.x, q.y, sel]);
+    tag(q.x, q.y + 26, sel.cs || sel.id.toUpperCase(), colorFor(sel), '#fff');
     if (following) map.panTo(ll, { animate:false });
   }
 }
 requestAnimationFrame(frame);
-
 map.on('click', e => {
-  const c = e.containerPoint; let best = null, bd = 18*18;
+  const c = e.containerPoint; let best = null, bd = 20*20;
   for (const [x,y,p] of shown) { const d = (x-c.x)**2 + (y-c.y)**2; if (d < bd) { bd = d; best = p; } }
   if (best) pick(best); else if (!following) closeInfo();
 });
@@ -273,58 +273,65 @@ map.on('dragstart', () => { if (following) { following = false; showInfo(); } })
 // ---------- info card ----------
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function pick(p){ selected = p; following = false; showInfo(); details(p); }
+function pick(p){ selected = p; following = false; showInfo(); }
 function closeInfo(){ selected = null; following = false; $('info').classList.remove('show'); }
+function compass(d){ return ['North','North-east','East','South-east','South','South-west','West','North-west'][Math.round(d/45) % 8]; }
 function showInfo(){
   const p = selected; if (!p) return;
-  const col = colorFor(p), ft = Math.round(p.alt*3.281), vr = p.vr*196.85;
   $('info').classList.add('show');
-  $('ibadge').style.background = col;
+  $('ibadge').style.background = colorFor(p);
   $('icall').textContent = p.cs || p.id.toUpperCase();
-  $('isub').textContent = [airline(p.cs), p.type, p.reg].filter(Boolean).join(' · ') || ('Registered in ' + (p.country || 'unknown'));
-  const trend = p.ground ? 'On the ground' : vr > 300 ? 'Climbing ↑' : vr < -300 ? 'Descending ↓' : 'Level';
+  $('isub').textContent = airline(p.cs) || 'Callsign ' + (p.cs || 'unknown');
+  const trend = p.ground ? 'On the ground' : p.vr > 300 ? 'Climbing ↑' : p.vr < -300 ? 'Descending ↓' : 'Level';
   $('istats').innerHTML = [
-    ['ALTITUDE', p.ground ? 'Ground' : ft.toLocaleString() + ' ft', trend],
-    ['SPEED', Math.round(p.v*1.944) + ' kt', Math.round(p.v*3.6) + ' km/h'],
+    ['ALTITUDE', p.ground ? 'Ground' : Math.round(p.ft).toLocaleString() + ' ft', trend],
+    ['SPEED', Math.round(p.kt) + ' kt', Math.round(p.kt*1.852) + ' km/h'],
     ['HEADING', Math.round(p.trk) + '°', compass(p.trk)],
-    ['FROM', p.country || '—', 'Squawk ' + (p.sq || '—')]
-  ].map(([a,b,c]) => '<div class="stat"><b>'+a+'</b><span>'+esc(b)+'</span><div style="font-size:12px;color:#5A6B7B">'+esc(c)+'</div></div>').join('');
+    ['AIRCRAFT', p.type || '—', p.reg ? 'Reg ' + p.reg : 'Squawk ' + (p.sq || '—')]
+  ].map(([a,b,c]) => '<div class="stat"><b>'+a+'</b><span>'+esc(b)+'</span><div style="font-size:12px;color:#5A6B7B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(c)+'</div></div>').join('');
   $('follow').textContent = following ? 'Following' : 'Follow plane';
   $('follow').classList.toggle('on', following);
   $('ilink').href = 'https://globe.adsb.lol/?icao=' + encodeURIComponent(p.id);
 }
-function compass(d){ return ['North','North-east','East','South-east','South','South-west','West','North-west'][Math.round(d/45) % 8]; }
-async function details(p){
-  if (!PROXY || p.type) return;
-  try { const r = await fetch(PROXY + '/hex/' + p.id); const j = await r.json(); const a = (j.ac || [])[0];
-    if (a) { p.type = a.desc || a.t || ''; p.reg = a.r || ''; if (selected === p) showInfo(); } } catch(e) {}
-}
 $('iclose').onclick = closeInfo;
 $('follow').onclick = () => { following = !following; if (following && selected) map.setView(where(selected), Math.max(map.getZoom(), 8)); showInfo(); };
 
-// ---------- search & views ----------
+// ---------- search (in view, then anywhere in the world) ----------
+function cleanQ(){ return $('q').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''); }
 $('q').addEventListener('input', () => {
-  const v = $('q').value.trim().toUpperCase().replace(/\s+/g,'');
+  const v = cleanQ();
   if (v.length < 2) { $('results').innerHTML = ''; return; }
-  const hits = [...planes.values()].filter(p => p.cs && p.cs.includes(v)).slice(0, 8);
-  $('results').innerHTML = hits.length ? hits.map(p => '<button data-id="'+esc(p.id)+'"><span><b>'+esc(p.cs)+'</b> '+esc(airline(p.cs))+'</span><span>'+(p.ground?'Ground':Math.round(p.alt*3.281).toLocaleString()+' ft')+'</span></button>').join('')
-    : '<div style="font-size:13px;color:#5A6B7B;padding:4px">Not in view right now. Zoom out to World to search everywhere.</div>';
+  const hits = [...planes.values()].filter(p => p.cs && p.cs.includes(v)).slice(0, 6);
+  $('results').innerHTML = hits.map(p => '<button data-id="'+esc(p.id)+'"><span><b>'+esc(p.cs)+'</b> '+esc(airline(p.cs))+'</span><span>'+(p.ground?'Ground':Math.round(p.ft).toLocaleString()+' ft')+'</span></button>').join('')
+    + (v.length >= 3 ? '<button data-world="'+esc(v)+'"><span><b>Search the whole world for '+esc(v)+'</b></span><span>uses 1 request</span></button>' : '');
 });
-$('results').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const p = planes.get(b.dataset.id); if (!p) return;
-  $('q').value = ''; $('results').innerHTML = ''; map.setView(where(p), Math.max(map.getZoom(), 8)); pick(p);
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('results').querySelector('button'); if (b) b.click(); } });
+$('results').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  let p = b.dataset.id ? planes.get(b.dataset.id) : null;
+  if (b.dataset.world) {
+    b.lastElementChild.textContent = 'Searching…';
+    try { const j = await get('/callsign/' + b.dataset.world); const a = (j.ac || [])[0]; p = a ? absorb(a, Date.now()/1000) : null; } catch(err) { lastErr = err.message; setStatus(); }
+    if (!p) { b.lastElementChild.textContent = 'Not flying right now'; return; }
+  }
+  if (!p) return;
+  $('q').value = ''; $('results').innerHTML = ''; following = true; map.setView(where(p), Math.max(map.getZoom(), 8)); pick(p); following = true; showInfo();
 });
-const VIEWS = { mv:[[4.2,73.4],6], region:[[8,75],4], world:[[20,40],2] };
+const VIEWS = { mv:[[4.2,73.4],7], region:[[10.5,77],6], world:[[25.25,55.36],7] };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const v = VIEWS[b.dataset.go]; following = false; map.setView(v[0], v[1]); });
 
 // ---------- status & setup ----------
 function setStatus(){
   const dot = $('dot'), st = $('status');
+  const quota = left ? ' · ' + left + ' left today' : '';
   if (!PROXY) { dot.className = 'dot bad'; st.textContent = 'Connect your proxy to start'; return; }
   if (lastErr) { dot.className = 'dot bad'; st.textContent = lastErr; return; }
   if (!lastOk) { dot.className = 'dot'; st.textContent = 'Loading flights…'; return; }
+  if (Date.now() - active > IDLE) { dot.className = 'dot'; st.textContent = 'Paused to save free requests. Tap the map to resume' + quota; return; }
   const ago = Math.round((Date.now() - lastOk)/1000);
-  dot.className = 'dot live'; st.textContent = planes.size.toLocaleString() + ' planes · updated ' + (ago < 5 ? 'just now' : ago + ' s ago');
+  dot.className = 'dot live';
+  st.textContent = lastCount ? lastCount + ' planes within ' + Math.round(lastRadius*1.852) + ' km · ' + (ago < 5 ? 'just now' : ago + ' s ago') + quota
+    : 'No planes seen here right now. Receivers are few near the Maldives; try India' + quota;
 }
 setInterval(setStatus, 1000);
 $('gear').onclick = () => { $('proxy').value = PROXY; $('setup').classList.add('show'); $('proxy').focus(); };
@@ -332,9 +339,9 @@ $('setup').addEventListener('click', e => { if (e.target.id === 'setup' && PROXY
 $('save').onclick = () => {
   const v = $('proxy').value.trim().replace(/\/+$/,'');
   if (!/^https:\/\//.test(v)) { $('proxy').focus(); $('proxy').style.borderColor = '#E4572E'; return; }
-  PROXY = v; store.set('msky-proxy', v); $('setup').classList.remove('show'); lastErr = ''; poll(); schedule();
+  PROXY = v; store.set('msky-proxy', v); $('setup').classList.remove('show'); lastErr = ''; poll(true); schedule();
 };
-if (!PROXY) $('setup').classList.add('show'); else { poll(); schedule(); }
+if (!PROXY) $('setup').classList.add('show'); else { poll(true); schedule(); }
 setStatus();
 }
 </script>

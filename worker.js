@@ -5,6 +5,7 @@
 // Routes:
 //   /point/<lat>/<lon>/<radius_nm>   -> live aircraft in a circle (radius up to 250 nm)
 //   /hex/<icao24>                    -> one aircraft (type, registration)
+//   /callsign/<CS>                   -> find a flight anywhere in the world
 //   /route?cs=<callsign>&lat=&lon=   -> likely route (origin / destination airports)
 //
 // Optional setting (Worker > Settings > Variables): ALLOWED_ORIGIN, e.g. https://dzazlan.github.io
@@ -33,7 +34,7 @@ async function cached(key, ctx, seconds, makeUpstream) {
       'Cache-Control': 'public, max-age=' + seconds,
       'X-Ratelimit-Remaining': up.headers.get('x-ratelimit-remaining') || '',
       'X-Ratelimit-Limit': up.headers.get('x-ratelimit-limit') || '',
-      'X-Source': up.headers.get('x-source') || 'adsb.lol'
+      'X-Source': 'adsb.lol'
     }
   });
   if (up.ok) ctx.waitUntil(cache.put(req, res.clone()));
@@ -54,17 +55,13 @@ export default {
       const lat = num(parts[1], -90, 90), lon = num(parts[2], -180, 180), r = num(parts[3], 1, 250);
       if (lat === null || lon === null || r === null) return new Response('bad point', { status: 400, headers: cors(env) });
       const p = [Math.round(lat * 2) / 2, Math.round(lon * 2) / 2, Math.ceil(r / 25) * 25];
-      // airplanes.live first (1 request/second, no daily cap), adsb.lol as backup (500/day)
-      res = await cached(url.origin + '/point/' + p.join('/'), ctx, 8, async () => {
-        try {
-          const a = await fetch('https://api.airplanes.live/v2/point/' + p.join('/'), { headers: { 'User-Agent': 'MaldivesSky/1.0' } });
-          if (a.ok) { const h = new Headers(a.headers); h.set('x-source', 'airplanes.live'); return new Response(await a.arrayBuffer(), { status: 200, headers: h }); }
-        } catch (e) {}
-        return fetch(API + '/v2/point/' + p.join('/'));
-      });
+      res = await cached(url.origin + '/point/' + p.join('/'), ctx, 8, () => fetch(API + '/v2/point/' + p.join('/')));
     } else if (parts[0] === 'hex' && parts[1]) {
       const hex = parts[1].replace(/[^0-9a-fA-F~]/g, '').slice(0, 7);
       res = await cached(url.origin + '/hex/' + hex, ctx, 30, () => fetch(API + '/v2/hex/' + hex));
+    } else if (parts[0] === 'callsign' && parts[1]) {
+      const cs = parts[1].replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
+      res = await cached(url.origin + '/callsign/' + cs, ctx, 20, () => fetch(API + '/v2/callsign/' + cs));
     } else if (parts[0] === 'route') {
       const cs = (url.searchParams.get('cs') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
       const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
