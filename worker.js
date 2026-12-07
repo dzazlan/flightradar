@@ -6,7 +6,6 @@
 //   /point/<lat>/<lon>/<radius_nm>   -> live aircraft in a circle (radius up to 250 nm)
 //   /hex/<icao24>                    -> one aircraft (type, registration)
 //   /callsign/<CS>                   -> find a flight anywhere in the world
-//   /route?cs=<callsign>&lat=&lon=   -> likely route (origin / destination airports)
 //
 // Optional setting (Worker > Settings > Variables): ALLOWED_ORIGIN, e.g. https://dzazlan.github.io
 // (OpenSky blocks Cloudflare's servers, so this proxy uses adsb.lol only.)
@@ -62,22 +61,8 @@ export default {
     } else if (parts[0] === 'callsign' && parts[1]) {
       const cs = parts[1].replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
       res = await cached(url.origin + '/callsign/' + cs, ctx, 20, () => fetch(API + '/v2/callsign/' + cs));
-    } else if (parts[0] === 'route') {
-      const cs = (url.searchParams.get('cs') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
-      const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
-      if (!cs || lat === null || lon === null) return new Response('bad route', { status: 400, headers: cors(env) });
-      if (url.searchParams.get('debug')) {
-        const u = await fetch(API + '/api/0/routeset', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'MaldivesSky/1.0' }, body: JSON.stringify({ planes: [{ callsign: cs, lat, lng: lon }] }) });
-        const h = {}; u.headers.forEach((v, k) => h[k] = v);
-        return new Response(JSON.stringify({ status: u.status, h, body: (await u.text()).slice(0, 300) }), { headers: cors(env) });
-      }
-      res = await cached(url.origin + '/route2/' + cs, ctx, 1800, () => fetch(API + '/api/0/routeset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'MaldivesSky/1.0 (+https://dzazlan.github.io/flightradar/)' },
-        body: JSON.stringify({ planes: [{ callsign: cs, lat, lng: lon }] })
-      }));
     } else {
-      return new Response('Maldives Sky proxy is running. Use /point/<lat>/<lon>/<nm>, /hex/<icao> or /route?cs=.', { headers: cors(env) });
+      return new Response('Maldives Sky proxy is running. Use /point/<lat>/<lon>/<nm>, /hex/<icao> or /callsign/<CS>.', { headers: cors(env) });
     }
 
     const out = new Response(res.body, res);

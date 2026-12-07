@@ -82,7 +82,8 @@ h1,.big{font-family:Fredoka,sans-serif}
 .ghost{border:2px solid var(--line);background:#fff;color:var(--ink)}
 #iclose{margin-left:auto;width:36px;height:36px;border-radius:12px;border:0;background:#F1ECE0;display:grid;place-items:center}
 @media (max-width:600px){
-  #info{left:12px;right:12px;top:auto;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}
+  #iimg{height:110px!important}
+  #info{max-height:70vh;overflow:auto;left:12px;right:12px;top:auto;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}
   #top{width:calc(100vw - 32px)}
 }
 </style>
@@ -91,6 +92,18 @@ h1,.big{font-family:Fredoka,sans-serif}
     <div id="ibadge"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24"><path fill="#fff" d="M12 2c.8 0 1.5.7 1.5 1.5V9l7 4.2v2l-7-2.2v4.6l2 1.5V21l-3.5-1-3.5 1v-1.9l2-1.5V13l-7 2.2v-2L10.5 9V3.5C10.5 2.7 11.2 2 12 2z"/></svg></div>
     <div style="min-width:0"><div id="icall" class="big">—</div><div id="isub">—</div></div>
     <button id="iclose" aria-label="Close"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1F3550" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <a id="iphoto" href="#" target="_blank" rel="noopener" style="display:none">
+    <img id="iimg" alt="" style="display:block;width:100%;height:150px;object-fit:cover;border-radius:16px;background:#F1ECE0">
+    <span id="icredit" style="display:block;font-size:11px;color:#5A6B7B;margin-top:4px"></span>
+  </a>
+  <div id="iroute" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px">
+      <div><div id="rfrom" class="big" style="font-size:24px;font-weight:700;line-height:1"></div><div id="rfromn" style="font-size:12px;color:#5A6B7B"></div></div>
+      <svg aria-hidden="true" width="40" height="20" viewBox="0 0 40 20" style="flex:none;margin-bottom:8px"><path d="M2 10h30" stroke="#C9BFA8" stroke-width="2.5" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M30 4l7 6-7 6" fill="none" stroke="#C9BFA8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div style="text-align:right"><div id="rto" class="big" style="font-size:24px;font-weight:700;line-height:1"></div><div id="rton" style="font-size:12px;color:#5A6B7B"></div></div>
+    </div>
+    <div id="rvia" style="font-size:12px;color:#5A6B7B;margin-top:4px"></div>
   </div>
   <div class="grid" id="istats"></div>
   <div class="acts">
@@ -249,6 +262,13 @@ function frame(ts){
     const pts = sel.trail.concat([where(sel)]).map(ll => map.latLngToContainerPoint(ll));
     ctx.save(); ctx.setLineDash([2, 7]); ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = colorFor(sel); ctx.globalAlpha = .7;
     ctx.beginPath(); pts.forEach((q,i) => i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y)); ctx.stroke(); ctx.restore();
+    if (sel.dest) {
+      const a = pts[pts.length-1], d = map.latLngToContainerPoint(sel.dest);
+      ctx.save(); ctx.setLineDash([10, 8]); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(31,53,80,.45)';
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(d.x, d.y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(d.x, d.y, 7, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#1F3550'; ctx.stroke(); ctx.restore();
+      if (sel.route) tag(d.x, d.y + 10, sel.route[sel.route.length-1].code, '#1F3550', '#fff');
+    }
   }
   let n = 0;
   for (const p of planes.values()) {
@@ -278,8 +298,48 @@ map.on('dragstart', () => { if (following) { following = false; showInfo(); } })
 // ---------- info card ----------
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function pick(p){ selected = p; following = false; showInfo(); }
-function closeInfo(){ selected = null; following = false; $('info').classList.remove('show'); }
+function pick(p){ selected = p; following = false; showInfo(); photo(p); route(p); }
+
+// photos: planespotters.net (free, credit + link required), routes: open standing-data used by adsb.lol
+const SD = 'https://raw.githubusercontent.com/vradarserver/standing-data/main/';
+const csvCache = {};
+function csv(path){ return csvCache[path] || (csvCache[path] = fetch(SD + path).then(r => r.ok ? r.text() : '').catch(() => '')); }
+async function airport(icao){
+  const t = await csv('airports/schema-01/' + icao[0] + '/' + icao.slice(0,2) + '.csv');
+  const row = t.split('\n').find(l => l.startsWith(icao + ','));
+  if (!row) return { code:icao, name:'', lat:null, lon:null };
+  const c = row.split(',');
+  return { code:c[3] || icao, name:c[4] || c[1], lat:+c[6], lon:+c[7] };
+}
+async function route(p){
+  $('iroute').style.display = 'none'; p.dest = null;
+  const cs = p.cs || ''; if (!/^[A-Z]{3}\d/.test(cs)) return;
+  if (!p.routeTried) {
+    p.routeTried = true;
+    const t = await csv('routes/schema-01/' + cs[0] + '/' + cs.slice(0,3) + '-all.csv');
+    const row = t.split('\n').find(l => l.startsWith(cs + ','));
+    p.route = row ? await Promise.all(row.trim().split(',')[4].split('-').map(airport)) : null;
+  }
+  if (selected !== p || !p.route || p.route.length < 2) return;
+  const r = p.route, a = r[0], b = r[r.length-1];
+  $('rfrom').textContent = a.code; $('rfromn').textContent = a.name;
+  $('rto').textContent = b.code; $('rton').textContent = b.name;
+  $('rvia').textContent = r.length > 2 ? 'Via ' + r.slice(1,-1).map(x => x.code).join(', ') + ' · usual route for this flight number' : 'Usual route for this flight number';
+  $('iroute').style.display = 'block';
+  if (b.lat != null) p.dest = [b.lat, b.lon];
+}
+async function photo(p){
+  $('iphoto').style.display = 'none';
+  if (p.pic === undefined) {
+    p.pic = null;
+    try { const j = await (await fetch('https://api.planespotters.net/pub/photos/hex/' + encodeURIComponent(p.id))).json(); const x = (j.photos || [])[0]; if (x) p.pic = { src:(x.thumbnail_large || x.thumbnail).src, by:x.photographer || '', link:x.link }; } catch(e) {}
+  }
+  if (selected !== p || !p.pic) return;
+  $('iimg').src = p.pic.src; $('iimg').alt = 'Photo of ' + (p.reg || p.cs || 'this aircraft');
+  $('icredit').textContent = 'Photo: ' + (p.pic.by ? p.pic.by + ' · ' : '') + 'planespotters.net';
+  $('iphoto').href = p.pic.link; $('iphoto').style.display = 'block';
+}
+function closeInfo(){ $('iphoto').style.display = 'none'; $('iroute').style.display = 'none'; selected = null; following = false; $('info').classList.remove('show'); }
 function compass(d){ return ['North','North-east','East','South-east','South','South-west','West','North-west'][Math.round(d/45) % 8]; }
 function showInfo(){
   const p = selected; if (!p) return;
